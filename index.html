@@ -1,0 +1,233 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>🏓 Pong 乒乓球</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:100%; height:100%; background:#0a0a1a; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+#gc { position:relative; width:100%; height:100%; }
+canvas { display:block; width:100%; height:100%; background:#0a0a1a; }
+#sb { position:absolute; top:5%; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:20px; font-size:min(8vw,64px); font-weight:800; color:rgba(255,255,255,0.15); letter-spacing:8px; pointer-events:none; z-index:5; }
+#sb span { min-width:1.2em; text-align:center; }
+.ol { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(10,10,26,0.85); backdrop-filter:blur(6px); color:#fff; z-index:10; text-align:center; padding:20px; }
+.ol h1 { font-size:min(15vw,80px); margin-bottom:8px; }
+.ol p { font-size:min(4vw,18px); color:#888; line-height:1.8; margin-bottom:24px; }
+.ol .fs { font-size:min(10vw,48px); font-weight:700; color:#7cffcb; margin-bottom:16px; }
+.btn { padding:14px 48px; font-size:min(4.5vw,22px); font-weight:700; border:none; border-radius:50px; background:linear-gradient(135deg,#7cffcb,#74b9ff); color:#0a0a1a; cursor:pointer; transition:transform .15s,box-shadow .15s; box-shadow:0 0 30px rgba(124,255,203,.3); }
+.btn:active { transform:scale(.95); box-shadow:0 0 50px rgba(124,255,203,.5); }
+.ht { display:none !important; }
+</style>
+</head>
+<body>
+<div id="gc">
+<canvas id="cv"></canvas>
+<div id="sb"><span id="s0">0</span><span>:</span><span id="s1">0</span></div>
+<div id="startScr" class="ol"><h1>🏓 Pong</h1><p>🖱 鼠标 / 📱 手指拖动 · ⌨ ↑↓ W/S</p><button class="btn" id="startBtn">开始游戏</button></div>
+<div id="goScr" class="ol ht"><p class="fs" id="fsText">5:0</p><button class="btn" id="rstBtn">再来一局</button></div>
+</div>
+<script>
+const canvas = document.getElementById("cv");
+const ctx = canvas.getContext("2d");
+const s0 = document.getElementById("s0");
+const s1 = document.getElementById("s1");
+const startScr = document.getElementById("startScr");
+const goScr = document.getElementById("goScr");
+const fsText = document.getElementById("fsText");
+
+const WS = 5, PR = 0.18, BRR = 0.012;
+const MBA = Math.PI / 3, ASR = 0.008, BSIR = 0.008, SI = 1.06;
+
+let W, H, pH, bR, bS, aS, lp, rp, ball, sc = [0,0];
+let run = false, my = null, ks = {};
+
+function resize() {
+  const d = window.devicePixelRatio || 1;
+  W = canvas.clientWidth;
+  H = canvas.clientHeight;
+  canvas.width = W * d;
+  canvas.height = H * d;
+  ctx.scale(d, d);
+  pH = H * PR;
+  bR = Math.max(W * BRR, 5);
+  bS = Math.hypot(W, H) * BSIR;
+  aS = H * ASR;
+  if (!run) resetGame();
+}
+
+function resetBall() {
+  const a = (Math.random() - 0.5) * Math.PI / 2.5;
+  const d = Math.random() > 0.5 ? 1 : -1;
+  const pw = Math.max(W * 0.012, 6);
+  ball = { x:W/2, y:H/2, vx:Math.cos(a)*bS*d, vy:Math.sin(a)*bS, r:bR, speed:bS };
+}
+
+function resetGame() {
+  const pw = Math.max(W * 0.012, 6);
+  lp = { x:pw*1.5, y:H/2-pH/2, w:pw, h:pH };
+  rp = { x:W-pw*2.5, y:H/2-pH/2, w:pw, h:pH };
+  sc = [0,0];
+  s0.textContent = "0";
+  s1.textContent = "0";
+  resetBall();
+}
+
+function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+
+// Mouse controls
+canvas.addEventListener("mousemove", e => {
+  const r = canvas.getBoundingClientRect();
+  my = (e.clientY - r.top) * (H / r.height);
+});
+canvas.addEventListener("mouseleave", () => { my = null; });
+
+// Touch controls
+canvas.addEventListener("touchstart", e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  if (!t) return;
+  const r = canvas.getBoundingClientRect();
+  my = (t.clientY - r.top) * (H / r.height);
+}, { passive: false });
+canvas.addEventListener("touchmove", e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  if (!t) return;
+  const r = canvas.getBoundingClientRect();
+  my = (t.clientY - r.top) * (H / r.height);
+}, { passive: false });
+canvas.addEventListener("touchend", () => { my = null; });
+
+// Keyboard
+document.addEventListener("keydown", e => { ks[e.key] = true; });
+document.addEventListener("keyup", e => { ks[e.key] = false; });
+
+function update() {
+  if (!run) return;
+
+  // Left paddle (player)
+  if (my !== null) {
+    lp.y = clamp(my - pH/2, 0, H - pH);
+  } else if (ks["ArrowUp"] || ks["w"] || ks["W"]) {
+    lp.y = clamp(lp.y - pH*0.3, 0, H - pH);
+  } else if (ks["ArrowDown"] || ks["s"] || ks["S"]) {
+    lp.y = clamp(lp.y + pH*0.3, 0, H - pH);
+  }
+
+  // Right paddle (AI)
+  const d = ball.y - (rp.y + rp.h/2);
+  rp.y = clamp(rp.y + clamp(d, -aS, aS), 0, H - rp.h);
+
+  // Ball
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  // Wall bounce
+  if (ball.y - ball.r <= 0) { ball.y = ball.r; ball.vy = -ball.vy; }
+  if (ball.y + ball.r >= H) { ball.y = H - ball.r; ball.vy = -ball.vy; }
+
+  // Left paddle hit
+  if (ball.vx < 0 && ball.x-ball.r <= lp.x+lp.w && ball.x+ball.r >= lp.x && ball.y >= lp.y && ball.y <= lp.y+lp.h) {
+    const r = (ball.y - (lp.y + lp.h/2)) / (lp.h/2);
+    const a = r * MBA;
+    ball.speed *= SI;
+    ball.vx = Math.cos(a) * ball.speed;
+    ball.vy = Math.sin(a) * ball.speed;
+    ball.x = lp.x + lp.w + ball.r;
+  }
+
+  // Right paddle hit
+  if (ball.vx > 0 && ball.x+ball.r >= rp.x && ball.x-ball.r <= rp.x+rp.w && ball.y >= rp.y && ball.y <= rp.y+rp.h) {
+    const r = (ball.y - (rp.y + rp.h/2)) / (rp.h/2);
+    const a = r * MBA;
+    ball.speed *= SI;
+    ball.vx = -Math.cos(a) * ball.speed;
+    ball.vy = Math.sin(a) * ball.speed;
+    ball.x = rp.x - ball.r;
+  }
+
+  // Score
+  if (ball.x + ball.r < 0) { sc[1]++; s0.textContent=sc[0]; s1.textContent=sc[1]; checkWin(); resetBall(); return; }
+  if (ball.x - ball.r > W) { sc[0]++; s0.textContent=sc[0]; s1.textContent=sc[1]; checkWin(); resetBall(); return; }
+}
+
+function checkWin() {
+  if (sc[0] >= WS || sc[1] >= WS) {
+    run = false;
+    fsText.textContent = sc[0] + " : " + sc[1];
+    goScr.classList.remove("ht");
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Center line
+  ctx.setLineDash([6, 10]);
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W/2, 0);
+  ctx.lineTo(W/2, H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Paddles
+  const paddles = [lp, rp];
+  for (let i = 0; i < 2; i++) {
+    const p = paddles[i];
+    const g = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+    g.addColorStop(0, i === 0 ? "#7cffcb" : "#74b9ff");
+    g.addColorStop(1, i === 0 ? "#74b9ff" : "#7cffcb");
+    ctx.fillStyle = g;
+    ctx.shadowColor = i === 0 ? "rgba(124,255,203,0.5)" : "rgba(116,185,255,0.5)";
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, p.w, p.h, p.w/2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Ball glow
+  const g = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, ball.r * 3);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.4, "rgba(124,255,203,0.8)");
+  g.addColorStop(1, "rgba(124,255,203,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.r * 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ball core
+  ctx.fillStyle = "#fff";
+  ctx.shadowColor = "rgba(124,255,203,0.8)";
+  ctx.shadowBlur = 30;
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function startGame() {
+  startScr.classList.add("ht");
+  goScr.classList.add("ht");
+  resetGame();
+  run = true;
+}
+
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("rstBtn").addEventListener("click", startGame);
+
+window.addEventListener("resize", resize);
+resize();
+loop();
+</script>
+</body>
+</html>
