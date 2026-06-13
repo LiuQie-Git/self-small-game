@@ -2,29 +2,36 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
-<title>🏓 Pong 乒乓球</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>🏓 Pong 护眼版</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
-html,body { width:100%; height:100%; background:#0a0a1a; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+html,body { width:100%; height:100%; background:#1c2420; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
 #gc { position:relative; width:100%; height:100%; }
-canvas { display:block; width:100%; height:100%; background:#0a0a1a; }
-#sb { position:absolute; top:5%; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:20px; font-size:min(8vw,64px); font-weight:800; color:rgba(255,255,255,0.15); letter-spacing:8px; pointer-events:none; z-index:5; }
+canvas { display:block; width:100%; height:100%; background:#1c2420; }
+#sb { position:absolute; top:5%; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:20px; font-size:min(8vw,64px); font-weight:800; color:rgba(200,210,190,0.2); letter-spacing:8px; pointer-events:none; z-index:5; }
 #sb span { min-width:1.2em; text-align:center; }
-.ol { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(10,10,26,0.85); backdrop-filter:blur(6px); color:#fff; z-index:10; text-align:center; padding:20px; }
-.ol h1 { font-size:min(15vw,80px); margin-bottom:8px; }
-.ol p { font-size:min(4vw,18px); color:#888; line-height:1.8; margin-bottom:24px; }
-.ol .fs { font-size:min(10vw,48px); font-weight:700; color:#7cffcb; margin-bottom:16px; }
-.btn { padding:14px 48px; font-size:min(4.5vw,22px); font-weight:700; border:none; border-radius:50px; background:linear-gradient(135deg,#7cffcb,#74b9ff); color:#0a0a1a; cursor:pointer; transition:transform .15s,box-shadow .15s; box-shadow:0 0 30px rgba(124,255,203,.3); }
-.btn:active { transform:scale(.95); box-shadow:0 0 50px rgba(124,255,203,.5); }
+.ol { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(28,36,32,0.9); color:#d4dcc8; z-index:10; text-align:center; padding:20px; }
+.ol h1 { font-size:min(14vw,72px); margin-bottom:8px; font-weight:300; letter-spacing:8px; }
+.ol p { font-size:min(3.8vw,16px); color:#9aab8a; line-height:1.8; margin-bottom:20px; }
+.ol .fs { font-size:min(10vw,48px); font-weight:300; color:#b8c9a8; margin-bottom:16px; letter-spacing:4px; }
+.btn { padding:14px 48px; font-size:min(4.5vw,22px); font-weight:300; border:none; border-radius:50px; background:linear-gradient(135deg,#8fac8a,#758a6e); color:#1c2420; cursor:pointer; transition:transform .15s,box-shadow .15s; box-shadow:0 0 20px rgba(143,172,138,.2); letter-spacing:2px; }
+.btn:active { transform:scale(.95); box-shadow:0 0 30px rgba(143,172,138,.3); }
 .ht { display:none !important; }
+#rotateHint { display:none; position:absolute; inset:0; background:rgba(28,36,32,0.95); z-index:20; flex-direction:column; align-items:center; justify-content:center; color:#d4dcc8; text-align:center; }
+#rotateHint .icon { font-size:60px; margin-bottom:16px; animation:rotatePulse 2s infinite; }
+@keyframes rotatePulse { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-90deg); } }
+@media (orientation:portrait) and (max-width:768px) {
+  #rotateHint { display:flex !important; }
+}
 </style>
 </head>
 <body>
 <div id="gc">
 <canvas id="cv"></canvas>
 <div id="sb"><span id="s0">0</span><span>:</span><span id="s1">0</span></div>
-<div id="startScr" class="ol"><h1>🏓 Pong</h1><p>🖱 鼠标 / 📱 手指拖动 · ⌨ ↑↓ W/S</p><button class="btn" id="startBtn">开始游戏</button></div>
+<div id="rotateHint"><div class="icon">📱</div><p>请横屏使用</p><p style="font-size:14px;color:#9aab8a">旋转手机以获得更好体验</p></div>
+<div id="startScr" class="ol"><h1>PONG</h1><p>🖱 鼠标 / 📱 手指滑动 · ⌨ ↑↓ W/S</p><button class="btn" id="startBtn">开始游戏</button></div>
 <div id="goScr" class="ol ht"><p class="fs" id="fsText">5:0</p><button class="btn" id="rstBtn">再来一局</button></div>
 </div>
 <script>
@@ -36,11 +43,18 @@ const startScr = document.getElementById("startScr");
 const goScr = document.getElementById("goScr");
 const fsText = document.getElementById("fsText");
 
-const WS = 5, PR = 0.18, BRR = 0.012;
-const MBA = Math.PI / 3, ASR = 0.008, BSIR = 0.008, SI = 1.06;
+const WS = 5;
+const PR = 0.22;
+const PR_MOBILE = 0.28;
+const BRR = 0.012;
+const MBA = Math.PI / 3;
+const ASR = 0.006;
+const BSIR = 0.0045;
+const SI = 1.03;
 
 let W, H, pH, bR, bS, aS, lp, rp, ball, sc = [0,0];
 let run = false, my = null, ks = {};
+let isMobile = false;
 
 function resize() {
   const d = window.devicePixelRatio || 1;
@@ -49,10 +63,14 @@ function resize() {
   canvas.width = W * d;
   canvas.height = H * d;
   ctx.scale(d, d);
-  pH = H * PR;
+
+  isMobile = W < 768 || ('ontouchstart' in window);
+
+  const ratio = isMobile ? PR_MOBILE : PR;
+  pH = H * ratio;
   bR = Math.max(W * BRR, 5);
   bS = Math.hypot(W, H) * BSIR;
-  aS = H * ASR;
+  aS = H * ASR * (isMobile ? 0.85 : 1);
   if (!run) resetGame();
 }
 
@@ -164,9 +182,9 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
 
   // Center line
-  ctx.setLineDash([6, 10]);
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
-  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 14]);
+  ctx.strokeStyle = "rgba(160,180,150,0.1)";
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(W/2, 0);
   ctx.lineTo(W/2, H);
@@ -175,34 +193,33 @@ function draw() {
 
   // Paddles
   const paddles = [lp, rp];
+  const colors = ["#8fac8a", "#a0a890"];
+  const shadows = ["rgba(143,172,138,0.2)", "rgba(160,168,144,0.2)"];
   for (let i = 0; i < 2; i++) {
     const p = paddles[i];
-    const g = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
-    g.addColorStop(0, i === 0 ? "#7cffcb" : "#74b9ff");
-    g.addColorStop(1, i === 0 ? "#74b9ff" : "#7cffcb");
-    ctx.fillStyle = g;
-    ctx.shadowColor = i === 0 ? "rgba(124,255,203,0.5)" : "rgba(116,185,255,0.5)";
-    ctx.shadowBlur = 20;
+    ctx.fillStyle = colors[i];
+    ctx.shadowColor = shadows[i];
+    ctx.shadowBlur = 12;
     ctx.beginPath();
     ctx.roundRect(p.x, p.y, p.w, p.h, p.w/2);
     ctx.fill();
     ctx.shadowBlur = 0;
   }
 
-  // Ball glow
-  const g = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, ball.r * 3);
-  g.addColorStop(0, "rgba(255,255,255,1)");
-  g.addColorStop(0.4, "rgba(124,255,203,0.8)");
-  g.addColorStop(1, "rgba(124,255,203,0)");
+  // Ball
+  const g = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, ball.r * 2.5);
+  g.addColorStop(0, "rgba(220,230,200,0.9)");
+  g.addColorStop(0.5, "rgba(180,200,160,0.3)");
+  g.addColorStop(1, "rgba(180,200,160,0)");
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(ball.x, ball.y, ball.r * 3, 0, Math.PI * 2);
+  ctx.arc(ball.x, ball.y, ball.r * 2.5, 0, Math.PI * 2);
   ctx.fill();
 
   // Ball core
-  ctx.fillStyle = "#fff";
-  ctx.shadowColor = "rgba(124,255,203,0.8)";
-  ctx.shadowBlur = 30;
+  ctx.fillStyle = "#dce6c8";
+  ctx.shadowColor = "rgba(180,200,160,0.4)";
+  ctx.shadowBlur = 15;
   ctx.beginPath();
   ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
   ctx.fill();
